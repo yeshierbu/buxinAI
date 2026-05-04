@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: SpringAI
+  autoconfigure:
+    exclude:
+      # 兼容性兜底：若 classpath 混入 Spring AI 2.x 的 retry 自动配置，会因缺少 org.springframework.core.retry.RetryTemplate 而启动失败
+      - org.springframework.ai.retry.autoconfigure.SpringAiRetryAutoConfiguration
+  servlet:
+    multipart:
+      max-file-size: 30MB
+      max-request-size: 40MB
+  ai:
+    ollama:
+      base-url: http://localhost:11434
+      chat:
+        model: deepseek-r1:1.5b
+
+    openai:
+      base-url: https://dashscope.aliyuncs.com/compatible-mode
+      api-key: ${DASHSCOPE_API_KEY}
+      chat:
+        options:
+          model: qwen-max
+          temperature: 0.8
+      embedding:
+        options:
+          model: text-embedding-v3
+          dimensions: 1024
+
+logging:
+  level:
+    org.springframework.ai: debug
+    com.erbu: debug
