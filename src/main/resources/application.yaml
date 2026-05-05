@@ -11,7 +11,7 @@ spring:
       max-request-size: 40MB
   ai:
     ollama:
-      base-url: http://localhost:11434
+      base-url: https://rug-haste-entrust.ngrok-free.dev
       chat:
         model: deepseek-r1:1.5b
 
