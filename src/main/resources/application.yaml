@@ -1,9 +1,5 @@
-# 经 ngrok 等隧道暴露 Ollama 时，免费域名会拦截无浏览器特征的请求（403）。
-# 默认：只要 spring.ai.ollama.base-url 含 “ngrok” 即自动为 Ollama HTTP 客户端加上头 ngrok-skip-browser-warning。
-# 若域名不含 ngrok 仍需该头，可设：springai.ollama.ngrok-skip-browser-warning: true
-springai:
-  ollama:
-    ngrok-skip-browser-warning: false
+server:
+  port: 80
 
 spring:
   application:
@@ -17,21 +13,16 @@ spring:
       max-file-size: 30MB
       max-request-size: 40MB
   ai:
-    ollama:
-      # 本地默认 11434；云上可通过环境变量指向 ngrok 等公网地址，例如：
-      # SPRING_AI_OLLAMA_BASE_URL=https://xxxx.ngrok-free.dev
-      base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://localhost:11434}
-      chat:
-        model: deepseek-r1:1.5b
-
     openai:
-      base-url: https://dashscope.aliyuncs.com/compatible-mode
-      api-key: ${DASHSCOPE_API_KEY}
+      base-url: https://api.deepseek.com
+      api-key: ${DEEPSEEK_API_KEY}
       chat:
         options:
-          model: qwen-max
+          model: deepseek-chat
           temperature: 0.8
       embedding:
+        base-url: https://dashscope.aliyuncs.com/compatible-mode
+        api-key: ${DASHSCOPE_API_KEY}
         options:
           model: text-embedding-v3
           dimensions: 1024

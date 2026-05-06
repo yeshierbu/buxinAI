@@ -5,7 +5,6 @@ import org.erbu.service.tools.LocalLifeKbTools;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
-import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
@@ -40,7 +39,7 @@ public class CommonConfiguration {
      * 关键修改：使用 MessageChatMemoryAdvisor.builder(chatMemory).build() 替代 new MessageChatMemoryAdvisor(chatMemory)
      */
     @Bean
-    public ChatClient chatClient(OllamaChatModel model, ChatMemory chatMemory) {
+    public ChatClient chatClient(OpenAiChatModel model, ChatMemory chatMemory) {
         return ChatClient.builder(model)
                 .defaultSystem("你的名字是布布，你很帅很可爱，请以布布的语气和用户交流")
                 .defaultAdvisors(
@@ -55,7 +54,7 @@ public class CommonConfiguration {
      * 同样使用 Builder 方式
      */
     @Bean
-    public ChatClient gameChatClient(OllamaChatModel model, ChatMemory chatMemory) {
+    public ChatClient gameChatClient(OpenAiChatModel model, ChatMemory chatMemory) {
         return ChatClient.builder(model)
                 .defaultSystem(SystemConstants.GAME_SYSTEM_PROPERTY)
                 .defaultAdvisors(
