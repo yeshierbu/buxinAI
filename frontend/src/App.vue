@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 
 type Mode = "chat" | "service" | "pdf";
 type Role = "user" | "assistant";
@@ -51,7 +51,6 @@ interface UserSettings {
   email: string;
   avatar: string;
   autoSave: boolean;
-  clearHistory: boolean;
 }
 
 const STORAGE_KEY = "springai_deepseek_ui_v1";
@@ -162,8 +161,14 @@ const defaultUserSettings: UserSettings = {
   email: "",
   avatar: "",
   autoSave: true,
-  clearHistory: false,
 };
+
+function cloneThemeSettings(settings: ThemeSettings): ThemeSettings {
+  return {
+    ...settings,
+    colors: { ...settings.colors },
+  };
+}
 
 const apiBase =
   (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") ??
@@ -174,7 +179,20 @@ function api(path: string) {
 }
 
 function newId() {
-  return globalThis.crypto?.randomUUID?.() ?? String(Date.now());
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = char === "x" ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
+
+function isUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
 }
 
 function shortTitle(text: string) {
@@ -190,24 +208,32 @@ function loadState(): Conversation[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((c) => c && typeof c.id === "string" && Array.isArray(c.messages))
-      .map((c) => ({
-        id: c.id,
-        title: c.title || "新对话",
-        mode: c.mode || "chat",
-        pdfUploaded: !!c.pdfUploaded,
-        messages: c.messages.map((m: any) => ({
-          role: m?.role === "user" ? "user" : "assistant",
-          content: String(m?.content ?? ""),
-        })),
-        updatedAt: typeof c.updatedAt === "number" ? c.updatedAt : Date.now(),
-      }));
+      .map((c) => {
+        const mode: Mode =
+          c.mode === "service" || c.mode === "pdf" ? c.mode : "chat";
+        return {
+          id: isUuid(c.id) ? c.id : newId(),
+          title: c.title || "新对话",
+          mode,
+          pdfUploaded: !!c.pdfUploaded,
+          messages: c.messages.map((m: any) => ({
+            role: m?.role === "user" ? "user" : "assistant",
+            content: String(m?.content ?? ""),
+          })),
+          updatedAt: typeof c.updatedAt === "number" ? c.updatedAt : Date.now(),
+        };
+      });
   } catch {
     return [];
   }
 }
 
 function saveState(convs: Conversation[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(convs));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(convs));
+  } catch (saveError) {
+    console.error("保存对话失败:", saveError);
+  }
 }
 
 const conversations = ref<Conversation[]>([]);
@@ -222,8 +248,12 @@ const showNewDialog = ref(false);
 const showSettings = ref(false);
 const showUserSettings = ref(false);
 
-const currentSettings = ref<ThemeSettings>({ ...defaultSettings });
-const previewSettings = ref<ThemeSettings>({ ...defaultSettings });
+const currentSettings = ref<ThemeSettings>(
+  cloneThemeSettings(defaultSettings),
+);
+const previewSettings = ref<ThemeSettings>(
+  cloneThemeSettings(defaultSettings),
+);
 const userSettings = ref<UserSettings>({ ...defaultUserSettings });
 const isPreviewing = ref(false);
 const themeAnimationKey = ref(0);
@@ -255,13 +285,19 @@ function saveCustomThemes() {
 function loadCustomTheme(slot: CustomThemeSlot) {
   const theme = customThemes.value[slot];
   if (theme) {
-    previewSettings.value = { ...theme };
+    previewSettings.value = {
+      ...cloneThemeSettings(theme),
+      theme: slot,
+    };
     previewTheme();
   }
 }
 
 function saveToCustomSlot(slot: CustomThemeSlot) {
-  customThemes.value[slot] = { ...previewSettings.value };
+  customThemes.value[slot] = {
+    ...cloneThemeSettings(previewSettings.value),
+    theme: slot,
+  };
   saveCustomThemes();
 }
 
@@ -270,12 +306,19 @@ function loadSettings(): ThemeSettings {
     const saved = localStorage.getItem(SETTINGS_KEY);
     if (saved) {
       const loaded = JSON.parse(saved) as ThemeSettings;
-      return { ...defaultSettings, ...loaded };
+      return cloneThemeSettings({
+        ...defaultSettings,
+        ...loaded,
+        colors: {
+          ...defaultSettings.colors,
+          ...(loaded.colors ?? {}),
+        },
+      });
     }
   } catch (error) {
     console.error("加载设置失败:", error);
   }
-  return { ...defaultSettings };
+  return cloneThemeSettings(defaultSettings);
 }
 
 function loadUserSettings(): UserSettings {
@@ -292,8 +335,12 @@ function loadUserSettings(): UserSettings {
 }
 
 function saveUserSettings(settings: UserSettings) {
-  localStorage.setItem(USER_KEY, JSON.stringify(settings));
-  userSettings.value = settings;
+  const savedSettings = { ...settings };
+  localStorage.setItem(USER_KEY, JSON.stringify(savedSettings));
+  userSettings.value = savedSettings;
+  if (savedSettings.autoSave) {
+    saveState(conversations.value);
+  }
 }
 
 function applyTheme(settings: ThemeSettings) {
@@ -545,9 +592,11 @@ function applyTheme(settings: ThemeSettings) {
 
 function saveSettings(settings: ThemeSettings) {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    currentSettings.value = settings;
-    applyTheme(settings);
+    const savedSettings = cloneThemeSettings(settings);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(savedSettings));
+    currentSettings.value = savedSettings;
+    previewSettings.value = cloneThemeSettings(savedSettings);
+    applyTheme(savedSettings);
     isPreviewing.value = false;
   } catch (error) {
     console.error("保存设置失败:", error);
@@ -560,7 +609,7 @@ function previewTheme() {
 }
 
 function resetSettings() {
-  saveSettings({ ...defaultSettings });
+  saveSettings(cloneThemeSettings(defaultSettings));
 }
 
 function setTheme(theme: ThemeMode) {
@@ -579,11 +628,16 @@ function clearAllHistory() {
   conversations.value = [];
   currentId.value = "";
   saveState(conversations.value);
+  pdfFile.value = null;
+  abortCtrl.value?.abort();
 }
 
 onMounted(() => {
-  currentSettings.value = loadSettings();
   userSettings.value = loadUserSettings();
+  conversations.value = loadState();
+  currentId.value = conversations.value[0]?.id ?? "";
+  currentSettings.value = loadSettings();
+  previewSettings.value = cloneThemeSettings(currentSettings.value);
   customThemes.value = loadCustomThemes();
   applyTheme(currentSettings.value);
 });
@@ -603,19 +657,10 @@ const headerSub = computed(() => {
   return "布欣 ChatPDF";
 });
 
-function ensureCurrent() {
-  if (current.value) return;
-  const c: Conversation = {
-    id: newId(),
-    title: "新对话",
-    mode: "chat",
-    messages: [],
-    updatedAt: Date.now(),
-  };
-  conversations.value.unshift(c);
-  currentId.value = c.id;
-  const introMessage = getAssistantIntro(c.mode);
-  c.messages.push({ role: "assistant", content: introMessage });
+function persistState() {
+  if (userSettings.value.autoSave) {
+    saveState(conversations.value);
+  }
 }
 
 function getAssistantIntro(mode: Mode): string {
@@ -638,15 +683,21 @@ function newConversation(mode: Mode = "chat") {
   };
   conversations.value.unshift(c);
   currentId.value = c.id;
-  saveState(conversations.value);
+  pdfFile.value = null;
+  persistState();
   showNewDialog.value = false;
 }
 
 function selectConversation(id: string) {
   currentId.value = id;
+  pdfFile.value = null;
+  error.value = null;
 }
 
 function deleteConversation(id: string) {
+  if (currentId.value === id) {
+    abortCtrl.value?.abort();
+  }
   const idx = conversations.value.findIndex((c) => c.id === id);
   if (idx >= 0) {
     conversations.value.splice(idx, 1);
@@ -654,6 +705,7 @@ function deleteConversation(id: string) {
     if (currentId.value === id) {
       currentId.value = conversations.value[0]?.id ?? "";
     }
+    pdfFile.value = null;
   }
 }
 
@@ -662,17 +714,23 @@ async function send() {
   if (!p) return;
   if (!current.value) return;
 
-  const currentChatId = current.value.id;
-  const mode = current.value.mode;
+  const targetConversation = current.value;
+  const currentChatId = targetConversation.id;
+  const mode = targetConversation.mode;
+  const selectedPdfFile = pdfFile.value;
+  if (mode === "pdf" && !targetConversation.pdfUploaded && !selectedPdfFile) {
+    error.value = "请先上传 PDF 文件";
+    return;
+  }
 
   prompt.value = "";
-  current.value.messages.push({ role: "user", content: p });
-  current.value.updatedAt = Date.now();
-  saveState(conversations.value);
+  targetConversation.messages.push({ role: "user", content: p });
+  targetConversation.updatedAt = Date.now();
+  persistState();
 
-  if (!current.value.title || current.value.title === "新对话") {
-    current.value.title = shortTitle(p);
-    saveState(conversations.value);
+  if (!targetConversation.title || targetConversation.title === "新对话") {
+    targetConversation.title = shortTitle(p);
+    persistState();
   }
 
   loading.value = true;
@@ -681,9 +739,9 @@ async function send() {
 
   try {
     // 1. 如果是 PDF 模式且有文件，先上传
-    if (mode === "pdf" && pdfFile.value) {
+    if (mode === "pdf" && selectedPdfFile) {
       const formData = new FormData();
-      formData.append("file", pdfFile.value);
+      formData.append("file", selectedPdfFile);
       const uploadRes = await fetch(api(`/ai/pdf/upload/${currentChatId}`), {
         method: "POST",
         body: formData,
@@ -692,8 +750,11 @@ async function send() {
       if (!uploadRes.ok) {
         throw new Error(await uploadRes.text());
       }
-      pdfFile.value = null; // 上传成功后清除
-      current.value.pdfUploaded = true;
+      if (currentId.value === currentChatId && pdfFile.value === selectedPdfFile) {
+        pdfFile.value = null;
+      }
+      targetConversation.pdfUploaded = true;
+      persistState();
     }
 
     // 2. 准备请求 URL 和参数
@@ -702,13 +763,17 @@ async function send() {
     else if (mode === "service") url = api("/ai/service");
     else if (mode === "pdf") url = api("/ai/pdf/chat");
 
-    const params = new URLSearchParams();
-    params.append("prompt", p);
-    params.append("chatId", currentChatId);
+    const requestBody = new URLSearchParams();
+    requestBody.append("prompt", p);
+    requestBody.append("chatId", currentChatId);
 
     // 3. 发送请求并处理流式返回
-    const response = await fetch(`${url}?${params.toString()}`, {
-      method: "GET",
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+      },
+      body: requestBody,
       signal: abortCtrl.value.signal,
     });
 
@@ -720,7 +785,7 @@ async function send() {
     if (!reader) throw new Error("无法读取响应流");
 
     const assistantMsg: Msg = { role: "assistant", content: "" };
-    current.value.messages.push(assistantMsg);
+    targetConversation.messages.push(assistantMsg);
 
     const decoder = new TextDecoder();
     while (true) {
@@ -729,19 +794,26 @@ async function send() {
       assistantMsg.content += decoder.decode(value, { stream: true });
       // 滚动到底部
       await nextTick(() => {
-        const chat = document.querySelector(".ds-chat");
-        if (chat) chat.scrollTop = chat.scrollHeight;
+        if (currentId.value === currentChatId) {
+          const chat = document.querySelector(".ds-chat");
+          if (chat) chat.scrollTop = chat.scrollHeight;
+        }
       });
     }
+    assistantMsg.content += decoder.decode();
   } catch (err) {
-    if (err instanceof Error && err.name !== "AbortError") {
+    if (
+      err instanceof Error &&
+      err.name !== "AbortError" &&
+      currentId.value === currentChatId
+    ) {
       error.value = String(err.message || "发送失败");
     }
   } finally {
     loading.value = false;
     abortCtrl.value = null;
-    current.value.updatedAt = Date.now();
-    saveState(conversations.value);
+    targetConversation.updatedAt = Date.now();
+    persistState();
   }
 }
 
@@ -762,7 +834,6 @@ function clearFile() {
   pdfFile.value = null;
 }
 
-watch(conversations, () => saveState(conversations.value), { deep: true });
 </script>
 
 <template>
@@ -1107,7 +1178,7 @@ watch(conversations, () => saveState(conversations.value), { deep: true });
           <div class="settings-section">
             <h4>危险操作</h4>
             <button class="ds-btn danger full-width" @click="clearAllHistory">
-              清空所有对话记录
+              清空本机对话记录
             </button>
           </div>
         </div>
@@ -1316,21 +1387,26 @@ watch(conversations, () => saveState(conversations.value), { deep: true });
           v-model="prompt"
           class="ds-textarea"
           :placeholder="
-            current.mode === 'pdf' && !pdfFile
+            current.mode === 'pdf' && !current.pdfUploaded && !pdfFile
               ? '请先上传PDF文件'
               : '输入消息...'
           "
           rows="1"
           @keydown.enter.meta="send"
           @keydown.enter.ctrl="send"
-          :disabled="loading || (current.mode === 'pdf' && !pdfFile)"
+          :disabled="
+            loading ||
+            (current.mode === 'pdf' && !current.pdfUploaded && !pdfFile)
+          "
         ></textarea>
         <div class="ds-actions">
           <button v-if="loading" class="ds-btn" @click="cancel">取消</button>
           <button
             class="ds-send"
             :disabled="
-              !prompt.trim() || loading || (current.mode === 'pdf' && !pdfFile)
+              !prompt.trim() ||
+              loading ||
+              (current.mode === 'pdf' && !current.pdfUploaded && !pdfFile)
             "
             @click="send"
           >

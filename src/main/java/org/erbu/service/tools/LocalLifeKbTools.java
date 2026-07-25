@@ -7,9 +7,11 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -134,8 +136,6 @@ public class LocalLifeKbTools {
         info.put("客服热线", "400-xxx-xxxx（服务时间：9:00-18:00）");
         if ("merchant".equals(type) || "商家".equals(type)) {
             info.put("商家专线", "400-xxx-xxxx（商家专属通道）");
-        } else {
-            info.put("商家专线", "400-xxx-xxxx（商家专属通道）");
         }
         StringBuilder sb = new StringBuilder("CONTACT\n");
         info.forEach((k, v) -> sb.append(k).append("：").append(v).append("\n"));
@@ -158,14 +158,24 @@ public class LocalLifeKbTools {
 
     private static List<String> tokens(String q) {
         String[] parts = TOKEN_SPLIT.split(q);
-        List<String> out = new ArrayList<>();
+        Set<String> out = new LinkedHashSet<>();
         for (String p : parts) {
             if (p == null) continue;
             String t = p.trim();
             if (t.isEmpty()) continue;
             out.add(t);
+            if (containsHan(t) && t.length() > 2) {
+                for (int i = 0; i < t.length() - 1; i++) {
+                    out.add(t.substring(i, i + 2));
+                }
+            }
         }
-        return out;
+        return List.copyOf(out);
+    }
+
+    private static boolean containsHan(String value) {
+        return value.codePoints()
+                .anyMatch(codePoint -> Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN);
     }
 
     private static String normalize(String s) {

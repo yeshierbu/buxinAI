@@ -16,9 +16,6 @@ import org.springframework.ai.vectorstore.SimpleVectorStore;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.retry.support.RetryTemplate;
-import org.springframework.web.client.DefaultResponseErrorHandler;
-import org.springframework.web.client.ResponseErrorHandler;
 
 @Configuration
 public class CommonConfiguration {
@@ -113,19 +110,4 @@ public class CommonConfiguration {
                 .build();
     }
 
-    /**
-     * 兼容 Spring AI Ollama 自动配置的依赖注入（缺省错误处理器）。
-     */
-    @Bean
-    public ResponseErrorHandler responseErrorHandler() {
-        return new DefaultResponseErrorHandler();
-    }
-
-    /**
-     * Spring AI Ollama 自动配置需要的重试模板（spring-retry）。
-     */
-    @Bean
-    public RetryTemplate retryTemplate() {
-        return new RetryTemplate();
-    }
 }

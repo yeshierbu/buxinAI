@@ -4,10 +4,6 @@ server:
 spring:
   application:
     name: SpringAI
-  autoconfigure:
-    exclude:
-      # 兼容性兜底：若 classpath 混入 Spring AI 2.x 的 retry 自动配置，会因缺少 org.springframework.core.retry.RetryTemplate 而启动失败
-      - org.springframework.ai.retry.autoconfigure.SpringAiRetryAutoConfiguration
   servlet:
     multipart:
       max-file-size: 30MB
@@ -30,4 +26,10 @@ spring:
 logging:
   level:
     org.springframework.ai: debug
-    com.erbu: debug
+    org.erbu: debug
+
+app:
+  chatpdf:
+    base-dir: ${CHATPDF_DATA_DIR:data/chatpdf}
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}

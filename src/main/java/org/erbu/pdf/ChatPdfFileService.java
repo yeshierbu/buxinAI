@@ -8,5 +8,7 @@ public interface ChatPdfFileService {
     boolean save(String chatId, MultipartFile file);
 
     Resource getFile(String chatId);
+
+    boolean hasFile(String chatId);
 }
 
